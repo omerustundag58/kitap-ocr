@@ -10,6 +10,8 @@ Kullanim:
     vl_ocr.py kitap.pdf           # sadece o kitabi cevir
     vl_ocr.py --dongu-tara        # cache'te tekrar dongusu olan sayfalari listele
     vl_ocr.py --dongu-duzelt      # dongulu sayfalari yeniden cevir + kitabi birlestir
+    vl_ocr.py --supheli-tara      # uydurma link/kod/placeholder iceren sayfalari listele
+    vl_ocr.py --supheli-duzelt    # onlari yeni prompt'la yeniden cevir + birlestir
 
 Cikti: ocr/<kitap>/00-kitap.md
 """
@@ -21,6 +23,7 @@ import sys
 import os
 import threading
 import time
+import unicodedata
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
@@ -44,16 +47,19 @@ KITAPLAR = [
 ]
 
 PROMPT = ("Bu ders kitabı sayfasını Markdown'a transkribe et. "
+          "SADECE sayfada yazılı olan metni yaz; görmediğin hiçbir içerik, değer, çözüm veya ölçü uydurma. "
           "Denklemleri, kesirleri ve kökleri LaTeX ($...$) olarak, tam göründükleri gibi yaz. "
           "Türkçe karakterleri doğru kullan (ğ, ş, ı, İ, ç, ö, ü). "
           "Başlıkları Markdown başlığı yap. Sadece sayfa içeriğini ver, yorum ekleme. "
           "Sayfa numarasını yazma. "
-          "Görsel/şekil/diyagram içeriklerini uydurma; ada, değer, bağlantı adresi (placeholder) ve kod (TikZ, Mermaid, ASCII) yazma. "
+          "Resim, şekil, grafik, harita, fotoğraf gibi görsellerin içeriğini anlatma veya tahmin etme; "
+          "onların yerine sadece [ŞEKİL] yaz. "
+          "Hiçbir görsel bağlantı/URL, placeholder, image linki, TikZ/Mermaid/ASCII çizim kodu veya ``` kodu yazma. "
           "Aynı satırı tekrar etme.")
 
 # deneme basina istek ayarlari (dongu/tasma halinde ceza ve sicaklik artar)
 DENEME_AYARLARI = [
-    {"temperature": 0.1, "repeat_penalty": 1.05, "repeat_last_n": 256, "max_tokens": 2500},
+    {"temperature": 0.0, "repeat_penalty": 1.05, "repeat_last_n": 256, "max_tokens": 2500},
     {"temperature": 0.3, "repeat_penalty": 1.20, "repeat_last_n": 256, "max_tokens": 2500},
     {"temperature": 0.5, "repeat_penalty": 1.35, "repeat_last_n": 512, "max_tokens": 3000},
 ]
@@ -84,6 +90,14 @@ def dongu_var(metin: str) -> bool:
             if sum(1 for ch in m.group(1) if ch.isalnum()) >= 4:
                 return True
     return False
+
+
+SUPHELI_RE = re.compile(r"placeholder|tikzpicture|\\begin\{tikz|```|!\[[^\]]*\]\(|https?://|mermaid", re.I)
+
+
+def supheli_var(metin: str) -> bool:
+    """Uydurma gorsel linki / kod / placeholder iceren sayfa mi?"""
+    return bool(SUPHELI_RE.search(metin))
 
 
 def _doc_al(pdf_yolu: str) -> pymupdf.Document:
@@ -122,7 +136,7 @@ def transkribe(i: int, pdf_yolu: str, cache_diz: Path, zorla: bool = False) -> s
                                  input=gonderi, capture_output=True)
             veri = json.loads(req.stdout)
             secim = veri["choices"][0]
-            cevap = (secim["message"]["content"] or "").strip()
+            cevap = unicodedata.normalize("NFC", (secim["message"]["content"] or "").strip())
             if not cevap:
                 raise ValueError("bos cevap")
             if secim.get("finish_reason") == "length":
@@ -201,6 +215,31 @@ def dongu_tara(duzelt: bool = False) -> None:
         birlestir(stem, cache_diz, out_diz)
 
 
+def supheli_tara(duzelt: bool = False) -> None:
+    """Uydurma link/kod/placeholder iceren sayfalari bul; duzelt=True ise yeniden cevir."""
+    for pdf_adi in KITAPLAR:
+        stem = pdf_adi.removesuffix(".pdf")
+        out_diz = OUT_DIR / stem
+        cache_diz = out_diz / "sayfalar"
+        if not cache_diz.exists():
+            continue
+        bozuk = [f for f in sorted(cache_diz.glob("sayfa-*.md"))
+                 if supheli_var(f.read_text(encoding="utf-8"))]
+        if not bozuk:
+            continue
+        numaralar = [int(re.search(r"sayfa-(\d+)", f.name).group(1)) for f in bozuk]
+        print(f"[SUPHELI] {stem}: {len(bozuk)} sayfa -> {numaralar}", flush=True)
+        if not duzelt:
+            continue
+        pdf_yolu = str(PDF_DIR / pdf_adi)
+        with ThreadPoolExecutor(max_workers=min(len(bozuk), PARALEL)) as ex:
+            for no in numaralar:
+                ex.submit(transkribe, no - 1, pdf_yolu, cache_diz, True)
+        kalan = [f.name for f in bozuk if supheli_var(f.read_text(encoding="utf-8"))]
+        print(f"  {'[!] hala supheli: ' + str(kalan) if kalan else '[OK] hepsi temiz'}", flush=True)
+        birlestir(stem, cache_diz, out_diz)
+
+
 def main() -> None:
     r = subprocess.run(["curl", "-s", "-m", "5", HEALTH], capture_output=True, text=True)
     if '"ok"' not in r.stdout:
@@ -211,6 +250,12 @@ def main() -> None:
         return
     if "--dongu-duzelt" in sys.argv:
         dongu_tara(duzelt=True)
+        return
+    if "--supheli-tara" in sys.argv:
+        supheli_tara(duzelt=False)
+        return
+    if "--supheli-duzelt" in sys.argv:
+        supheli_tara(duzelt=True)
         return
     kitaplar = [a for a in sys.argv[1:] if not a.startswith("--")] or KITAPLAR
     for k in kitaplar:

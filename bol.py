@@ -15,7 +15,33 @@ TEMA_KELIME = re.compile(r"^\s*(TEMA|ÜNİTE|UNITE|THEME|TEMAS?)\s*:?\s*$", re.I
 SADECE_SAYI = re.compile(r"^\s*(\d{1,2})\.?\s*$")
 # VL-OCR cikti: tema acilis sayfalari "# 1. Tema / Sayılar" (H1/H2) ile baslar;
 # sayfa ustbilgileri duz metin oldugu icin onlari yakalamaz.
-OCR_TEMA = re.compile(r"^#{1,2}\s*(\d+)\s*[.)]?\s*Tema\b", re.I)
+OCR_TEMA = re.compile(r"^#{1,2}\s*(\d+)\s*[.)]?\s*Tema\b\s*[/:\-–]?\s*(.*)$", re.I)
+# icindekilerden unite basligi: "## 1. ÜNİTE: FİZİK BİLİMİ VE KARIYER KEŞFİ"
+UNITE_BASLIK = re.compile(r"^#{0,3}\s*(\d+)\s*[.)]?\s*(?:ÜNİTE|UNITE|TEMA|THEME)\s*[:\-–/]?\s*(.+?)\s*$", re.I)
+
+
+def _sadelestir(s: str) -> str:
+    s = re.sub(r"^[#\s]+", "", s).strip().casefold()
+    s = s.replace("i̇", "i").replace("ı", "i").replace("İ", "i")
+    s = re.sub(r"[^a-z0-9çğıöşü ]+", " ", s)
+    return re.sub(r"\s+", " ", s).strip()
+
+
+def ocr_unite_basliklari(sayfalar: list[str]) -> dict[int, str]:
+    """Tum sayfalardan tema/unite basliklarini cikar (Olcme/Deerlendirme haric)."""
+    basliklar: dict[int, str] = {}
+    for t in sayfalar:
+        for satir in t.splitlines():
+            m = UNITE_BASLIK.match(satir.strip())
+            if not m:
+                continue
+            no = int(m.group(1))
+            baslik = m.group(2).strip(" .:")
+            if len(baslik) < 3 or "ÖLÇME" in baslik.upper() or "DEGERLEND" in baslik.upper():
+                continue
+            if no not in basliklar or len(baslik) < len(basliklar[no]):
+                basliklar[no] = baslik
+    return basliklar
 
 
 def sayfa_sil(metin: str) -> str:
@@ -103,15 +129,32 @@ def ocr_bol(kitap_dizini: Path) -> None:
     baslangiclar = []
     son_no = 0
     for i, t in enumerate(sayfalar):
-        satirlar = [s.strip() for s in t.splitlines() if s.strip()]
-        if not satirlar:
-            continue
-        m = OCR_TEMA.match(satirlar[0])
+        ilk = next((s.strip() for s in t.splitlines() if s.strip()), "")
+        m = OCR_TEMA.match(ilk)
         if m and int(m.group(1)) > son_no:
             # sayfa ustbilgileri de "# 1. Tema ..." olabiliyor: ayni tema no
             # tekrar gelirse (ustbilgi) yeni tema sayma, sadece artan no kabul et
             son_no = int(m.group(1))
             baslangiclar.append(i)
+
+    # "# N. Tema" kalibi yoksa (fizik, kimya): icindekilerdeki unite basliklarini
+    # unite acilis sayfasinin ilk satirinda yakala
+    if len(baslangiclar) < 2:
+        basliklar = ocr_unite_basliklari(sayfalar)
+        adaylar = []
+        for no in sorted(basliklar):
+            hedef = _sadelestir(basliklar[no])[:40]
+            if not hedef:
+                continue
+            for i, t in enumerate(sayfalar):
+                ilk = next((s.strip() for s in t.splitlines() if s.strip()), "")
+                ilk_s = _sadelestir(ilk)
+                if ilk_s and (ilk_s.startswith(hedef[:25]) or hedef.startswith(ilk_s[:25])):
+                    if i >= (adaylar[-1] if adaylar else 0):
+                        adaylar.append(i)
+                        break
+        if len(adaylar) > len(baslangiclar):
+            baslangiclar = adaylar
 
     if not baslangiclar:
         print(f"[!] OCR tema bulunamadi: {kitap_dizini.name}")
