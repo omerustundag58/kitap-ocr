@@ -1,13 +1,13 @@
-# MEB 9. Sınıf Ders Kitapları → AI ile Okunabilir Markdown
+# Kitaplar → AI ile Okunabilir Markdown
 
-MEB Türkiye Yüzyılı Maarif Modeli sitesindeki (tymm.meb.gov.tr) 9. sınıf ders kitaplarını indirip, yapay zekânın doğrudan okuyabileceği temiz Markdown'a çeviren, temalara bölen ve yerel bir LLM (Qwen3) ile kitap üzerinden sohbet etmeyi sağlayan araç seti.
+Kitap PDF'lerini yapay zekânın doğrudan okuyabileceği temiz Markdown'a çeviren, bölümlere/temalara ayıran ve yerel bir LLM (Qwen3) ile kitap üzerinden sohbet etmeyi sağlayan araç seti.
 
-Formül yoğun kitaplar (matematik, fizik, kimya) PDF metin katmanından düzgün çıkmadığı için **Qwen3-VL-8B** görsel dil modeliyle OCR edilir; denklemler LaTeX'e çevrilir.
+Formül yoğun kitaplar PDF metin katmanından düzgün çıkmadığı için **Qwen3-VL-8B** görsel dil modeliyle OCR edilir; denklemler LaTeX'e çevrilir. Örnek/başlangıç kümesi olarak MEB 9. sınıf ders kitapları (tymm.meb.gov.tr) üzerinde geliştirilip test edildi.
 
 ## Akış
 
 ```
-PDF (tymm.meb.gov.tr)
+PDF (herhangi bir kitap; indir.py ile MEB TYMM kitapları da inebilir)
   ├─ cevir.py   → metin PDF → temiz Markdown (pymupdf)
   └─ vl_ocr.py  → Qwen3-VL ile sayfa sayfa OCR + LaTeX
 → bol.py  → TEMA/ÜNİTE başlıklarından tema dosyaları + index.json
@@ -18,7 +18,7 @@ PDF (tymm.meb.gov.tr)
 
 | Dosya | Görev |
 |---|---|
-| `indir.py` | TYMM API'den 9. sınıf ana ders kitaplarının PDF'lerini indirir |
+| `indir.py` | (İsteğe bağlı) MEB TYMM API'den 9. sınıf ana ders kitaplarının PDF'lerini indirir |
 | `cevir.py` | Metin tabanlı PDF → temiz Markdown (pymupdf) |
 | `vl_ocr.py` | Sayfa sayfa Qwen3-VL OCR; döngü tespiti, cache, resume, LaTeX |
 | `bol.py` | Markdown/OCR çıktısını temalara böler, `index.json` yazar |
