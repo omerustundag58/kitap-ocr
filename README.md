@@ -1,5 +1,13 @@
 # Kitaplar → AI ile Okunabilir Markdown
 
+<p align="center">
+  <img src="https://img.shields.io/badge/Python-3.12%2B-3776AB?logo=python&logoColor=white" alt="Python 3.12+">
+  <img src="https://img.shields.io/badge/OCR-Qwen3--VL%208B-7C3AED" alt="Qwen3-VL OCR">
+  <img src="https://img.shields.io/badge/LLM-Qwen3--14B-0EA5E9" alt="Qwen3 14B">
+  <img src="https://img.shields.io/badge/llama.cpp-Vulkan-111111" alt="llama.cpp Vulkan">
+  <img src="https://img.shields.io/badge/lisans-MIT-green" alt="MIT lisansı">
+</p>
+
 Kitap PDF'lerini yapay zekânın doğrudan okuyabileceği temiz Markdown'a çeviren, bölümlere/temalara ayıran ve yerel bir LLM (Qwen3) ile kitap üzerinden sohbet etmeyi sağlayan araç seti.
 
 Formül yoğun kitaplar PDF metin katmanından düzgün çıkmadığı için **Qwen3-VL-8B** görsel dil modeliyle OCR edilir; denklemler LaTeX'e çevrilir. Örnek/başlangıç kümesi olarak MEB 9. sınıf ders kitapları (tymm.meb.gov.tr) üzerinde geliştirilip test edildi.
@@ -65,3 +73,7 @@ python oku.py              # kitap → tema → soru
 - `vl_ocr.py` sayfaları `ocr/<kitap>/sayfalar/sayfa-NNNN.md` olarak cache'ler; `ocr/<kitap>/00-kitap.md` birleştirilmiş hâlidir.
 - `oku.py`, llama-server'ın OpenAI uyumlu `/v1/chat/completions` uç noktasını kullanır; tema 24K token'dan büyükse parçalara bölünür ve devam için onay ister.
 - OCR GPU'yu %100 kullanır; oyun oynanacaksa OCR sunucusu durdurulmalıdır.
+
+## Lisans
+
+MIT — bkz. [LICENSE](LICENSE).
